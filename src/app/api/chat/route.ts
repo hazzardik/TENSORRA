@@ -574,7 +574,6 @@ async function providerFetch(args: {
     return result(response, primaryModel, false, retried);
   }
 
-  const firstStatus = response.status;
   await response.text().catch(() => "");
   await pauseForRetry(response);
   retried = true;
