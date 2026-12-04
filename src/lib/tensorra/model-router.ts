@@ -151,6 +151,7 @@ export function resolveAutoThinkingDecision(
 
   const verificationSignals = [
     "проверь", "перепроверь", "точно", "критически", "контраргумент",
+    "последняя версия", "стабильная версия", "обновлении", "current version",
     "исследование", "research", "verify", "fact-check", "rigorous", "максимально подробно",
   ];
   if (includesAny(text, verificationSignals)) {
@@ -160,8 +161,9 @@ export function resolveAutoThinkingDecision(
 
   const multiStepSignals = [
     "пошагово", "план действий", "план запуска", "этапы запуска",
-    "несколько вариантов", "варианты решения", "плюсы и минусы", "первые шаги",
-    "по критериям", "по параметрам", "экосистема", "применимость",
+    "несколько вариантов", "варианты решения", "плюсы и минусы", "плюсы, минусы",
+    "когда переходить", "первые шаги", "по критериям", "по параметрам",
+    "экосистема", "применимость",
     "roadmap", "step by step", "pros and cons", "launch plan",
   ];
   if (includesAny(text, multiStepSignals)) {
@@ -196,8 +198,8 @@ export function resolveAutoThinkingDecision(
   }
 
   const maxSignals = [
-    "максимум", "максимально глубоко", "глубокое исследование", "deep research",
-    "проанализируй полностью", "design the architecture",
+    "максимум", "максимально глубоко", "максимально тщательно", "максимально точно",
+    "глубокое исследование", "deep research", "проанализируй полностью", "design the architecture",
   ];
   if (includesAny(text, maxSignals)) {
     score += 4;
