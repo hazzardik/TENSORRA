@@ -34,7 +34,7 @@ async function probeModel(
         model: target.model,
         stream: false,
         temperature: 0,
-        max_completion_tokens: 32,
+        max_completion_tokens: 96,
         reasoning_effort: "low",
         include_reasoning: false,
         messages: [
