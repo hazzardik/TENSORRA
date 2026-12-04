@@ -171,6 +171,8 @@ export default function ChatApp() {
   }, [supabase]);
 
   const loadMessages = useCallback(async (chatId: string) => {
+    if (activeChatIdRef.current !== chatId) return;
+
     const requestId = ++messagesLoadSequenceRef.current;
     const { data, error } = await supabase
       .from("messages")
