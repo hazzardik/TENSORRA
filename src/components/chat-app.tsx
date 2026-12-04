@@ -45,7 +45,6 @@ type Message = {
     planner_used?: boolean;
     verifier_used?: boolean;
     verifier_revised?: boolean;
-    verifier_used?: boolean;
     fallback_reason?: string | null;
     primary_status?: number | null;
     retry_status?: number | null;
@@ -624,13 +623,12 @@ export default function ChatApp() {
               primary_status: primaryStatusHeader ? Number(primaryStatusHeader) : null,
               retry_status: retryStatusHeader ? Number(retryStatusHeader) : null,
               fallback_status: fallbackStatusHeader ? Number(fallbackStatusHeader) : null,
-              verifier_used: verifierUsed,
               complexity_score: Number.isFinite(complexityScore)
                 ? complexityScore
                 : null,
               planner_used: plannerUsed,
               verified,
-              verifier_used: verified || verifierRevised,
+              verifier_used: verifierUsed || verified || verifierRevised,
               verifier_revised: verifierRevised,
               export_format: exportFormat,
             },
