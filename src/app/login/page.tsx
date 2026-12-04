@@ -24,6 +24,20 @@ function translateAuthError(message: string) {
   if (lower.includes("rate limit")) {
     return "Слишком много попыток. Подождите немного и попробуйте снова.";
   }
+  if (
+    lower.includes("failed to fetch") ||
+    lower.includes("fetch failed") ||
+    lower.includes("network") ||
+    lower.includes("timeout") ||
+    lower.includes("timed out") ||
+    lower.includes("service unavailable") ||
+    lower.includes("503") ||
+    lower.includes("502") ||
+    lower.includes("522") ||
+    lower.includes("connection refused")
+  ) {
+    return "Сервис авторизации временно недоступен. Попробуйте снова через минуту.";
+  }
 
   return "Не удалось выполнить вход. Проверьте данные и попробуйте снова.";
 }
