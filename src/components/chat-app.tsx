@@ -169,6 +169,7 @@ export default function ChatApp() {
   const [memories, setMemories] = useState<Memory[]>([]);
   const [pendingAttachment, setPendingAttachment] = useState<File | null>(null);
   const [notice, setNotice] = useState("");
+  const [diagnosticsLoading, setDiagnosticsLoading] = useState(false);
   const [chatMenuId, setChatMenuId] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
   const attachInput = useRef<HTMLInputElement | null>(null);
@@ -915,6 +916,59 @@ export default function ChatApp() {
     router.refresh();
   }
 
+  async function checkModels() {
+    if (diagnosticsLoading) return;
+    setDiagnosticsLoading(true);
+    setNotice("Проверяю реальные ответы моделей 20B и 120B…");
+
+    try {
+      const response = await fetch("/api/health/inference", {
+        method: "POST",
+        cache: "no-store",
+      });
+
+      if (!response.ok) {
+        throw new Error(await readError(response, "Не удалось проверить модели."));
+      }
+
+      const result = await response.json() as {
+        models?: Array<{
+          role: "fast" | "deep";
+          status: string;
+          httpStatus: number | null;
+          latencyMs: number;
+          retryAfter: string | null;
+        }>;
+      };
+
+      const labels: Record<string, string> = {
+        ok: "работает",
+        rate_limited: "лимит провайдера (429)",
+        timeout: "тайм-аут",
+        unavailable: "недоступна",
+        empty_response: "вернула пустой ответ",
+        network_error: "ошибка соединения",
+      };
+
+      const summary = (result.models ?? []).map((model) => {
+        const name = model.role === "fast" ? "20B" : "120B";
+        const status = labels[model.status] ?? model.status;
+        const http = model.httpStatus ? ` · HTTP ${model.httpStatus}` : "";
+        const latency = model.status === "ok" ? ` · ${(model.latencyMs / 1000).toFixed(1)} с` : "";
+        const retry = model.retryAfter ? ` · повторить через ${model.retryAfter}` : "";
+        return `${name}: ${status}${http}${latency}${retry}`;
+      });
+
+      setNotice(summary.length
+        ? `Диагностика ИИ: ${summary.join(" | ")}`
+        : "Проверка завершилась без результатов.");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Не удалось проверить модели.");
+    } finally {
+      setDiagnosticsLoading(false);
+    }
+  }
+
   function openMemory() {
     setPanel("memory");
     void loadMemories();
@@ -971,6 +1025,15 @@ export default function ChatApp() {
                 <path d="M9.5 9.2c.7-.7 1.7-1.1 2.7-1.1 1.2 0 2.2.5 2.9 1.3M9.7 14.6c.7.7 1.6 1.1 2.6 1.1 1.1 0 2-.4 2.7-1.2" stroke="currentColor" strokeWidth="1.45" strokeLinecap="round"/>
               </svg>
               <span>Память</span>
+            </span>
+          </button>
+          <button onClick={() => void checkModels()} disabled={diagnosticsLoading}>
+            <span className="sideActionLead">
+              <svg className="uiIcon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M12 3.5 14.2 5l2.7-.1 1.1 2.5 2.3 1.4-.7 2.6.7 2.6-2.3 1.4-1.1 2.5-2.7-.1-2.2 1.5-2.2-1.5-2.7.1-1.1-2.5-2.3-1.4.7-2.6-.7-2.6 2.3-1.4 1.1-2.5 2.7.1L12 3.5Z" stroke="currentColor" strokeWidth="1.35" strokeLinejoin="round"/>
+                <path d="m8.7 12.2 2.1 2.1 4.5-4.6" stroke="currentColor" strokeWidth="1.55" strokeLinecap="round" strokeLinejoin="round"/>
+              </svg>
+              <span>{diagnosticsLoading ? "Проверяю модели…" : "Проверить ИИ"}</span>
             </span>
           </button>
         </div>
