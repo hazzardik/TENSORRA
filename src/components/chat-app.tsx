@@ -45,6 +45,11 @@ type Message = {
     planner_used?: boolean;
     verifier_used?: boolean;
     verifier_revised?: boolean;
+    verifier_used?: boolean;
+    fallback_reason?: string | null;
+    primary_status?: number | null;
+    retry_status?: number | null;
+    fallback_status?: number | null;
     export_format?: "pdf" | null;
   } | null;
 };
@@ -125,6 +130,22 @@ function modelLabel(model?: string | null) {
   if (normalized.includes("qwen")) return "Vision";
   if (normalized.includes("policy-gate")) return "Policy";
   return null;
+}
+
+function fallbackReasonLabel(reason?: string | null) {
+  const labels: Record<string, string> = {
+    rate_limit: "лимит провайдера",
+    request_too_large: "слишком большой запрос",
+    upstream_timeout: "тайм-аут модели",
+    timeout: "тайм-аут",
+    timeout_after_retry: "тайм-аут после повтора",
+    network_error: "ошибка соединения",
+    network_error_after_retry: "ошибка соединения после повтора",
+    upstream_not_ready: "модель временно недоступна",
+    upstream_server_error: "ошибка сервера модели",
+  };
+  if (!reason) return null;
+  return labels[reason] ?? (reason.startsWith("upstream_http_") ? "ошибка API модели" : "ошибка провайдера");
 }
 
 export default function ChatApp() {
@@ -255,12 +276,13 @@ export default function ChatApp() {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, loading]);
 
-  async function ensureChat(mode: ThinkingMode) {
+  async function ensureChat(mode: ThinkingMode, signal: AbortSignal) {
     const currentChatId = activeChatIdRef.current;
     if (currentChatId) return currentChatId;
 
     const { data: userData, error: userError } = await supabase.auth.getUser();
     if (userError || !userData.user) throw new Error("Сессия истекла. Войди в аккаунт снова.");
+    if (signal.aborted) throw new DOMException("Запрос отменён.", "AbortError");
 
     const { data, error } = await supabase
       .from("chats")
@@ -273,6 +295,11 @@ export default function ChatApp() {
       .single();
 
     if (error) throw error;
+
+    if (signal.aborted) {
+      await supabase.from("chats").delete().eq("id", data.id).eq("user_id", userData.user.id);
+      throw new DOMException("Запрос отменён.", "AbortError");
+    }
 
     skipNextMessagesLoadRef.current = data.id;
     activeChatIdRef.current = data.id;
@@ -370,6 +397,7 @@ export default function ChatApp() {
     setChats((current) => current.filter((item) => item.id !== chat.id));
 
     if (activeChatIdRef.current === chat.id) {
+      cancelGenerationForNavigation();
       activeChatIdRef.current = null;
       messagesLoadSequenceRef.current += 1;
       setActiveChatId(null);
@@ -489,7 +517,7 @@ export default function ChatApp() {
     ]);
 
     try {
-      const chatId = await ensureChat(requestedMode);
+      const chatId = await ensureChat(requestedMode, requestController.signal);
       let response: Response;
 
       if (image) {
@@ -562,6 +590,11 @@ export default function ChatApp() {
       const responseModel = response.headers.get("X-Tensorra-Model");
       const fellBack = response.headers.get("X-Tensorra-Fallback") === "1";
       const retried = response.headers.get("X-Tensorra-Retry") === "1";
+      const fallbackReason = response.headers.get("X-Tensorra-Fallback-Reason");
+      const primaryStatusHeader = response.headers.get("X-Tensorra-Primary-Status");
+      const retryStatusHeader = response.headers.get("X-Tensorra-Retry-Status");
+      const fallbackStatusHeader = response.headers.get("X-Tensorra-Fallback-Status");
+      const verifierUsed = response.headers.get("X-Tensorra-Verifier-Used") === "1";
       const complexityHeader = response.headers.get("X-Tensorra-Complexity");
       const complexityScore = complexityHeader === null
         ? null
@@ -586,6 +619,11 @@ export default function ChatApp() {
               effective_mode: effectiveMode ?? requestedMode,
               fallback: fellBack,
               retried,
+              fallback_reason: fallbackReason,
+              primary_status: primaryStatusHeader ? Number(primaryStatusHeader) : null,
+              retry_status: retryStatusHeader ? Number(retryStatusHeader) : null,
+              fallback_status: fallbackStatusHeader ? Number(fallbackStatusHeader) : null,
+              verifier_used: verifierUsed,
               complexity_score: Number.isFinite(complexityScore)
                 ? complexityScore
                 : null,
@@ -666,13 +704,21 @@ export default function ChatApp() {
     } finally {
       if (activeRequestRef.current === requestController) {
         activeRequestRef.current = null;
+        setLoading(false);
       }
-      setLoading(false);
     }
   }
 
   function stopGeneration() {
     activeRequestRef.current?.abort();
+  }
+
+  function cancelGenerationForNavigation() {
+    const request = activeRequestRef.current;
+    if (!request) return;
+    activeRequestRef.current = null;
+    request.abort();
+    setLoading(false);
   }
 
   function startVoiceInput() {
@@ -902,6 +948,7 @@ export default function ChatApp() {
         <button
           className="newChatButton"
           onClick={() => {
+            cancelGenerationForNavigation();
             activeChatIdRef.current = null;
             messagesLoadSequenceRef.current += 1;
             setActiveChatId(null);
@@ -934,6 +981,9 @@ export default function ChatApp() {
               <button
                 className={`chatItem ${activeChatId === chat.id ? "active" : ""}`}
                 onClick={() => {
+                  if (activeChatIdRef.current !== chat.id) {
+                    cancelGenerationForNavigation();
+                  }
                   activeChatIdRef.current = chat.id;
                   messagesLoadSequenceRef.current += 1;
                   setActiveChatId(chat.id);
@@ -1222,6 +1272,12 @@ export default function ChatApp() {
                             message.metadata.verified ? "verifier: пройден" : "",
                             message.metadata.verifier_revised ? "verifier: ответ исправлен" : "",
                             message.metadata.retried ? "провайдер: повторный запрос" : "",
+                            message.metadata.fallback_reason
+                              ? `резерв: ${fallbackReasonLabel(message.metadata.fallback_reason)}${message.metadata.primary_status ? ` (HTTP ${message.metadata.primary_status})` : ""}`
+                              : "",
+                            message.metadata.verifier_used && !message.metadata.verified
+                              ? "проверка не подтверждена"
+                              : "",
                           ].filter(Boolean).join(" · ")}
                         >
                           {message.metadata.requested_mode === "auto" ? "Авто→" : ""}
