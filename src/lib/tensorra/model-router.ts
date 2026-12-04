@@ -202,7 +202,7 @@ export function resolveAutoThinkingDecision(
     "глубокое исследование", "deep research", "проанализируй полностью", "design the architecture",
   ];
   if (includesAny(text, maxSignals)) {
-    score += 4;
+    score += 6;
     reasons.push("max-signal");
   }
 
