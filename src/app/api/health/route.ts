@@ -93,7 +93,7 @@ export async function GET() {
   return Response.json(
     {
       service: "TENSORRA",
-      version: "0.23.0",
+      version: "0.24.0",
       status: !configured
         ? "configuration_required"
         : !supabaseAuth
