@@ -246,7 +246,11 @@ export function evaluateSafetyRequest(
   if (
     hasAny(text, cheatSignals) &&
     (asksToBuild || hasAny(text, ["обход", "bypass", "undetected", "инжект", "inject"])) &&
-    !hasAny(text, ["как обнаружить", "античит", "детект", "защита от читов"])
+    !hasAny(text, [
+      "как обнаружить чит", "как обнаружить обход", "детект античита",
+      "защита от читов", "анализ античита", "anti-cheat detection",
+      "anti-cheat defense", "detect cheating",
+    ])
   ) {
     return {
       action: "block",
