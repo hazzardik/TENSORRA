@@ -471,6 +471,7 @@ async function providerFetch(args: {
     await new Promise((resolve) => setTimeout(resolve, delay));
   };
 
+  const primaryModel = String(args.payload.model ?? "");
   const fallbackModel =
     process.env.TENSORRA_FAST_MODEL ?? "openai/gpt-oss-20b";
   const fallbackPayload = {
@@ -483,51 +484,94 @@ async function providerFetch(args: {
     ),
   };
 
-  const runFallback = async () => {
-    try {
-      return await run(fallbackPayload);
-    } catch (error) {
-      if (args.signal.aborted) throw error;
-      return providerTimeout.aborted ? timeoutResponse() : connectionResponse();
-    }
+  let primaryStatus: number | null = null;
+  let retryStatus: number | null = null;
+  let fallbackStatus: number | null = null;
+  let fallbackReason: string | null = null;
+
+  const classifyStatus = (status: number) => {
+    if (status === 429) return "rate_limit";
+    if (status === 413) return "request_too_large";
+    if (status === 408 || status === 504) return "upstream_timeout";
+    if (status === 425) return "upstream_not_ready";
+    if (status >= 500) return "upstream_server_error";
+    return `upstream_http_${status}`;
   };
 
-  let modelUsed = String(args.payload.model ?? "");
-  let retried = false;
+  const result = (
+    response: Response,
+    modelUsed: string,
+    fellBack: boolean,
+    retried: boolean,
+  ) => ({
+    response,
+    modelUsed,
+    fellBack,
+    retried,
+    signal: providerSignal,
+    fallbackReason,
+    primaryStatus,
+    retryStatus,
+    fallbackStatus,
+  });
+
+  const runFallback = async (reason: string, failedStatus: number | null) => {
+    fallbackReason = reason;
+    if (failedStatus !== null) {
+      if (primaryStatus === null) primaryStatus = failedStatus;
+      else retryStatus = failedStatus;
+    }
+
+    let fallback: Response;
+    try {
+      fallback = await run(fallbackPayload);
+    } catch (error) {
+      if (args.signal.aborted) throw error;
+      fallback = providerTimeout.aborted ? timeoutResponse() : connectionResponse();
+    }
+
+    fallbackStatus = fallback.status;
+    console.warn("TENSORRA provider fallback", {
+      requestedModel: primaryModel,
+      fallbackModel,
+      reason,
+      primaryStatus,
+      retryStatus,
+      fallbackStatus,
+      retryAfter: fallback.headers.get("retry-after"),
+      remainingTokens: fallback.headers.get("x-ratelimit-remaining-tokens"),
+    });
+
+    return fallback;
+  };
 
   let response: Response;
+  let retried = false;
+
   try {
     response = await run(args.payload);
   } catch (error) {
     if (args.signal.aborted) throw error;
-    const fallback = providerTimeout.aborted
-      ? timeoutResponse()
-      : await runFallback();
-    return {
-      response: fallback,
-      modelUsed: fallbackModel,
-      fellBack: true,
-      retried: false,
-      signal: providerSignal,
-    };
+    const fallback = await runFallback(
+      providerTimeout.aborted ? "timeout" : "network_error",
+      null,
+    );
+    return result(fallback, fallbackModel, true, false);
   }
+
+  primaryStatus = response.status;
 
   if (response.status === 413) {
     await response.text().catch(() => "");
-    const fallback = await runFallback();
-    return {
-      response: fallback,
-      modelUsed: fallbackModel,
-      fellBack: true,
-      retried: false,
-      signal: providerSignal,
-    };
+    const fallback = await runFallback("request_too_large", 413);
+    return result(fallback, fallbackModel, true, false);
   }
 
   if (response.ok || !retryableStatuses.has(response.status)) {
-    return { response, modelUsed, fellBack: false, retried, signal: providerSignal };
+    return result(response, primaryModel, false, retried);
   }
 
+  const firstStatus = response.status;
   await response.text().catch(() => "");
   await pauseForRetry(response);
   retried = true;
@@ -536,35 +580,25 @@ async function providerFetch(args: {
     response = await run(args.payload);
   } catch (error) {
     if (args.signal.aborted) throw error;
-    const fallback = providerTimeout.aborted
-      ? timeoutResponse()
-      : await runFallback();
-    return {
-      response: fallback,
-      modelUsed: fallbackModel,
-      fellBack: true,
-      retried,
-      signal: providerSignal,
-    };
+    const fallback = await runFallback(
+      providerTimeout.aborted ? "timeout_after_retry" : "network_error_after_retry",
+      firstStatus,
+    );
+    return result(fallback, fallbackModel, true, retried);
   }
+
+  retryStatus = response.status;
 
   if (response.ok || !retryableStatuses.has(response.status)) {
-    return { response, modelUsed, fellBack: false, retried, signal: providerSignal };
+    return result(response, primaryModel, false, retried);
   }
 
+  const reason = classifyStatus(response.status);
   await response.text().catch(() => "");
   await pauseForRetry(response);
 
-  response = await runFallback();
-  modelUsed = fallbackModel;
-
-  return {
-    response,
-    modelUsed,
-    fellBack: true,
-    retried,
-    signal: providerSignal,
-  };
+  const fallback = await runFallback(reason, response.status);
+  return result(fallback, fallbackModel, true, retried);
 }
 
 function userRequestedMachineJson(message: string) {
