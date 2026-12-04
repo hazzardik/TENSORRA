@@ -71,7 +71,7 @@ export function planRequest(args: {
     "посчитай", "вычисли", "рассчитай", "подсчитай", "вычисление",
     "юнит-экономик", "cac", "ltv", "churn", "маржа", "процент",
     "статистик", "csv", "датасет", "набор данных", "график",
-    "формула", "среднее значение", "медиан", "корреляц", "регресси",
+    "формула", "среднее значение", "корреляц", "регресси",
     "обработай данные", "проанализируй данные", "calculate", "compute",
     "dataset", "spreadsheet", "average", "median", "correlation", "regression",
     "plot data", "analyze this data",
@@ -80,18 +80,23 @@ export function planRequest(args: {
   const memorySignals = includesAny(routedText, [
     "помнишь", "мы обсуждали", "раньше", "до этого", "мой план", "мои цели",
     "мне нравится", "я предпочитаю", "как я говорил", "про меня", "мой проект",
-    "мой стартап", "remember", "earlier", "my plan", "my goals", "my project",
+    "мой стартап", "моего проекта", "моих целей", "исходя из моего", "исходя из моих",
+    "remember", "earlier", "my plan", "my goals", "my project",
   ]);
 
   const personalDecisionSignals = includesAny(routedText, [
     "для меня", "мне стоит", "мне лучше", "посоветуй мне", "мой проект",
-    "мой стартап", "мой план", "моя цель", "мои цели", "я хочу", "я планирую",
+    "мой стартап", "мой план", "моя цель", "мои цели", "моего проекта", "моих целей",
+    "исходя из моего", "исходя из моих", "для моего проекта",
     "for me", "should i", "my project", "my startup", "my plan", "my goal", "i want",
   ]);
 
   const knowledgeSignals = includesAny(routedText, [
-    "файл", "документ", "pdf", "в документе", "в файле", "прикреп",
-    "этот материал", "эта презентация", "этот текст", "business idea", "документе",
+    "прикрепл", "в приложенном", "в файле", "из файла", "этот файл",
+    "прочитай файл", "разбери файл", "проанализируй файл",
+    "в документе", "из документа", "этот документ", "прочитай документ",
+    "разбери документ", "проанализируй документ", "этот материал",
+    "эта презентация", "этот текст", "business idea", "attached file",
   ]);
 
   const durableMemorySignals = includesAny(text, [
@@ -104,7 +109,7 @@ export function planRequest(args: {
   const studyGeneration = (
     includesAny(routedText, [
       "егэ", "огэ", "фипи", "вариант", "пробник", "тренировочн",
-      "домашн", "контрольн", "тест", "задани", "study guide", "mock exam",
+      "домашн", "контрольную работу", "тест", "задани", "study guide", "mock exam",
       "practice test",
     ]) &&
     includesAny(routedText, [
@@ -157,7 +162,7 @@ export function planRequest(args: {
   const useWeb =
     explicitWeb ||
     researchIntent ||
-    currentness ||
+    (currentness && !personalDecisionSignals) ||
     (studyGeneration && routedText.includes("фипи")) ||
     (studyGeneration && yearReference);
   const useCode =
