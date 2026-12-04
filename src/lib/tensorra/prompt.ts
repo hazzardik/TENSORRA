@@ -195,7 +195,12 @@ Check:
 - unsupported certainty or fabricated claims;
 - missed constraints;
 - calculations or conclusions that should be corrected;
-- whether citations/evidence are overstated;
+- whether citations/evidence are overstated or merely listed without supporting the associated claim;
+- for current events and prices, whether the source date, publication time and quoted data window match the answer;
+- whether a source title or URL is being treated as proof without supporting source content;
+- whether causal explanations are reported as proven when the evidence only shows timing, correlation or investor sentiment;
+- for AI, quantum computing and cryptography, whether theoretical long-term risk is confused with a demonstrated practical attack or immediate compromise;
+- whether uncertainty and conflicting evidence are stated plainly rather than hidden behind confident wording;
 - accidental raw JSON/internal planner data when the user did not request machine-readable output;
 - raw LaTeX or malformed Markdown that will render poorly;
 - unnecessarily wide text-heavy tables (more than 4 descriptive columns) that should be converted to a more readable structure;
