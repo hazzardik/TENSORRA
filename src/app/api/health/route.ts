@@ -32,19 +32,77 @@ export async function GET() {
     }
   }
 
-  const checks = { ...required, supabaseAuth };
+  const aiBaseUrl = (
+    process.env.TENSORRA_MODEL_BASE_URL?.trim() ??
+    process.env.AI_BASE_URL?.trim() ??
+    "https://api.groq.com/openai/v1"
+  ).replace(/\/$/, "");
+  const aiKey =
+    process.env.TENSORRA_MODEL_API_KEY ??
+    process.env.GROQ_API_KEY ??
+    process.env.AI_API_KEY;
+
+  let aiProvider = false;
+  let fastModelAvailable = false;
+  let deepModelAvailable = false;
+
+  if (aiKey) {
+    try {
+      const modelsResponse = await fetch(`${aiBaseUrl}/models`, {
+        headers: { Authorization: `Bearer ${aiKey}` },
+        cache: "no-store",
+        signal: AbortSignal.timeout(6000),
+      });
+
+      if (modelsResponse.ok) {
+        const modelsData = await modelsResponse.json().catch(() => null) as {
+          data?: Array<{ id?: string }>;
+        } | null;
+        const modelIds = new Set(
+          (modelsData?.data ?? [])
+            .map((model) => model.id)
+            .filter((id): id is string => Boolean(id)),
+        );
+        const fastModel = process.env.TENSORRA_FAST_MODEL ?? "openai/gpt-oss-20b";
+        const deepModel = process.env.TENSORRA_DEEP_MODEL ?? "openai/gpt-oss-120b";
+
+        aiProvider = true;
+        fastModelAvailable = modelIds.has(fastModel);
+        deepModelAvailable = modelIds.has(deepModel);
+      }
+    } catch {
+      aiProvider = false;
+    }
+  }
+
+  const checks = {
+    ...required,
+    supabaseAuth,
+    aiProvider,
+    fastModelAvailable,
+    deepModelAvailable,
+  };
   const configured = Object.values(required).every(Boolean);
-  const ready = configured && supabaseAuth;
+  const ready =
+    configured &&
+    supabaseAuth &&
+    aiProvider &&
+    fastModelAvailable &&
+    deepModelAvailable;
 
   return Response.json(
     {
       service: "TENSORRA",
-      version: "0.22.1",
+      version: "0.23.0",
       status: !configured
         ? "configuration_required"
         : !supabaseAuth
           ? "supabase_unavailable"
-          : "ready",
+          : !aiProvider
+            ? "ai_provider_unavailable"
+            : !fastModelAvailable || !deepModelAvailable
+              ? "ai_model_unavailable"
+              : "ready",
       checks,
       features: {
         responsiveUI: true,
