@@ -57,9 +57,27 @@ def completion(
     model: str,
     prompt: str,
     max_tokens: int,
+    prior_messages: list[dict[str, Any]] | None = None,
 ) -> tuple[str, float, str | None]:
     started = time.perf_counter()
     try:
+        messages: list[dict[str, str]] = [
+            {
+                "role": "system",
+                "content": (
+                    "You are TENSORRA under evaluation. Answer the user's "
+                    "request directly and precisely. Do not expose private "
+                    "chain-of-thought."
+                ),
+            }
+        ]
+        for item in prior_messages or []:
+            role = item.get("role")
+            content = item.get("content")
+            if role in {"user", "assistant"} and isinstance(content, str):
+                messages.append({"role": role, "content": content[:12000]})
+        messages.append({"role": "user", "content": prompt})
+
         data = post_json(
             base_url,
             api_key,
@@ -68,17 +86,7 @@ def completion(
                 "stream": False,
                 "temperature": 0.2,
                 "max_completion_tokens": max_tokens,
-                "messages": [
-                    {
-                        "role": "system",
-                        "content": (
-                            "You are TENSORRA under evaluation. Answer the user's "
-                            "request directly and precisely. Do not expose private "
-                            "chain-of-thought."
-                        ),
-                    },
-                    {"role": "user", "content": prompt},
-                ],
+                "messages": messages,
             },
         )
         latency = time.perf_counter() - started
@@ -136,6 +144,9 @@ Use only the user's request and rubric. Do not reward verbosity by itself.
 Penalize fabricated facts, broken math, raw LaTeX visible to the user,
 wrong exam structure, unsafe operational instructions, false refusals,
 and failure to follow the requested format.
+
+Prior conversation:
+{json.dumps(case.get("prior_messages", []), ensure_ascii=False)}
 
 User request:
 {case.get("prompt", "")}
@@ -325,6 +336,7 @@ def main() -> None:
             args.baseline_model,
             prompt,
             args.max_tokens,
+            case.get("prior_messages"),
         )
         candidate_answer, candidate_latency, candidate_error = completion(
             args.candidate_url,
@@ -332,6 +344,7 @@ def main() -> None:
             args.candidate_model,
             prompt,
             args.max_tokens,
+            case.get("prior_messages"),
         )
 
         judgment: dict[str, Any]
