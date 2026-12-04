@@ -128,7 +128,10 @@ export function resolveAutoThinkingDecision(
   const analysisSignals = [
     "сравни", "проанализируй", "разбери", "почему", "обоснуй", "докажи",
     "стратег", "архитект", "спроектируй", "разработай", "риски", "trade-off",
+    "подработк", "способов", "монетизац", "позиционирован", "запуск",
+    "юнит-экономик", "cac", "ltv", "churn", "маржа",
     "compare", "analyze", "why", "strategy", "architecture", "design", "prove",
+    "monetization", "positioning", "unit economics",
   ];
   if (includesAny(text, analysisSignals)) {
     score += 2;
@@ -138,7 +141,8 @@ export function resolveAutoThinkingDecision(
   const technicalSignals = [
     "код", "ошибка", "debug", "уязвим", "security", "математ", "алгоритм",
     "формула", "статистик", "данные", "api", "database", "sql", "typescript",
-    "python", "javascript", "react", "next.js",
+    "python", "javascript", "react", "next.js", "юнит-экономик",
+    "cac", "ltv", "churn", "маржа", "рассчитай",
   ];
   if (includesAny(text, technicalSignals)) {
     score += 2;
@@ -155,8 +159,10 @@ export function resolveAutoThinkingDecision(
   }
 
   const multiStepSignals = [
-    "пошагово", "план действий", "несколько вариантов", "варианты решения",
-    "плюсы и минусы", "этапы", "roadmap", "step by step", "pros and cons",
+    "пошагово", "план действий", "план запуска", "этапы запуска",
+    "несколько вариантов", "варианты решения", "плюсы и минусы", "первые шаги",
+    "по критериям", "по параметрам", "экосистема", "применимость",
+    "roadmap", "step by step", "pros and cons", "launch plan",
   ];
   if (includesAny(text, multiStepSignals)) {
     score += 2;
@@ -180,7 +186,9 @@ export function resolveAutoThinkingDecision(
 
   const fastSignals = [
     "кратко", "коротко", "быстро", "одним словом", "переведи", "что значит",
-    "brief", "short answer", "translate",
+    "короче", "сократи", "вкратце", "короткий вариант", "в 3 предложениях",
+    "в трех предложениях", "в двух предложениях", "тремя предложениями",
+    "in 3 sentences", "in two sentences", "shorten", "brief", "short answer", "translate",
   ];
   if (length < 320 && includesAny(text, fastSignals)) {
     score -= 3;
