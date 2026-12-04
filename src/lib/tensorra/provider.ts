@@ -125,6 +125,7 @@ async function runStructuredHelper(args: {
   reasoningEffort: "low" | "medium" | "high";
   maxCompletionTokens: number;
   signal?: AbortSignal;
+  timeoutMs?: number;
 }) {
   const provider = providerConfig();
   if (!provider.apiKey) return "";
@@ -146,7 +147,7 @@ async function runStructuredHelper(args: {
       messages: [{ role: "user", content: args.prompt }],
     }),
     cache: "no-store",
-    signal: withProviderTimeout(args.signal, 12_000),
+    signal: withProviderTimeout(args.signal, args.timeoutMs ?? 12_000),
   });
 
   if (!response.ok) return "";
@@ -196,6 +197,7 @@ export async function verifyAndReviseAnswer(args: {
     reasoningEffort: "high",
     maxCompletionTokens: 1400,
     signal: withProviderTimeout(args.signal, 20_000),
+    timeoutMs: 16_000,
   });
 
   if (!verification) {
@@ -214,11 +216,20 @@ export async function verifyAndReviseAnswer(args: {
     audit = null;
   }
 
+  if (!audit || typeof audit.pass !== "boolean") {
+    return {
+      answer: args.draft,
+      verification,
+      verified: false,
+      revised: false,
+    };
+  }
+
   const hasIssues =
-    audit?.pass === false ||
-    Boolean(audit?.issues?.length) ||
-    Boolean(audit?.missing?.length) ||
-    Boolean(audit?.revision_instructions?.length);
+    audit.pass === false ||
+    Boolean(audit.issues?.length) ||
+    Boolean(audit.missing?.length) ||
+    Boolean(audit.revision_instructions?.length);
 
   if (!hasIssues) {
     return {
@@ -265,7 +276,7 @@ export async function verifyAndReviseAnswer(args: {
       ],
     }),
     cache: "no-store",
-    signal: args.signal,
+    signal: withProviderTimeout(args.signal, 16_000),
   });
 
   if (!response.ok) {
@@ -285,7 +296,7 @@ export async function verifyAndReviseAnswer(args: {
   return {
     answer: revised || args.draft,
     verification,
-    verified: Boolean(revised),
+    verified: false,
     revised: Boolean(revised),
   };
 }
