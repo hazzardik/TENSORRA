@@ -1535,6 +1535,7 @@ export async function POST(request: Request) {
         "X-Tensorra-Export": plan.exportFormat ?? "",
         "X-Tensorra-Planner": planningBrief ? "1" : "0",
         "X-Tensorra-Verified": postVerified ? "1" : "0",
+        "X-Tensorra-Verifier-Used": effectiveMode === "max" || plan.studyGeneration ? "1" : "0",
         "X-Tensorra-Revised": verifierRevised ? "1" : "0",
       },
     });
@@ -1707,6 +1708,7 @@ export async function POST(request: Request) {
         "X-Tensorra-Export": plan.exportFormat ?? "",
         "X-Tensorra-Planner": planningBrief ? "1" : "0",
         "X-Tensorra-Verified": verified ? "1" : "0",
+        "X-Tensorra-Verifier-Used": plan.studyGeneration ? "1" : "0",
         "X-Tensorra-Revised": revised ? "1" : "0",
       },
     });
@@ -1878,6 +1880,7 @@ export async function POST(request: Request) {
         "X-Tensorra-Export": plan.exportFormat ?? "",
         "X-Tensorra-Planner": planningBrief ? "1" : "0",
         "X-Tensorra-Verified": verificationResult.verified ? "1" : "0",
+        "X-Tensorra-Verifier-Used": "1",
         "X-Tensorra-Revised": verificationResult.revised ? "1" : "0",
       },
     });
@@ -2141,6 +2144,7 @@ export async function POST(request: Request) {
       "X-Accel-Buffering": "no",
       "X-Tensorra-Mode": effectiveMode,
       "X-Tensorra-Model": modelUsed,
+      "X-Tensorra-Verifier-Used": modelConfig.verify ? "1" : "0",
       "X-Tensorra-Fallback": fellBack ? "1" : "0",
       "X-Tensorra-Retry": retried ? "1" : "0",
       "X-Tensorra-Fallback-Reason": fallbackReason ?? "",
