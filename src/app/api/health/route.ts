@@ -12,14 +12,40 @@ export async function GET() {
     ),
   };
 
-  const ready = Object.values(required).every(Boolean);
+  let supabaseAuth = false;
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+
+  if (supabaseUrl && supabaseKey) {
+    try {
+      const authHealth = await fetch(
+        `${supabaseUrl.replace(/\\/$/, "")}/auth/v1/health`,
+        {
+          headers: { apikey: supabaseKey },
+          cache: "no-store",
+          signal: AbortSignal.timeout(6000),
+        },
+      );
+      supabaseAuth = authHealth.ok;
+    } catch {
+      supabaseAuth = false;
+    }
+  }
+
+  const checks = { ...required, supabaseAuth };
+  const configured = Object.values(required).every(Boolean);
+  const ready = configured && supabaseAuth;
 
   return Response.json(
     {
       service: "TENSORRA",
-      version: "0.22.0",
-      status: ready ? "ready" : "configuration_required",
-      checks: required,
+      version: "0.22.1",
+      status: !configured
+        ? "configuration_required"
+        : !supabaseAuth
+          ? "supabase_unavailable"
+          : "ready",
+      checks,
       features: {
         responsiveUI: true,
         adaptiveComposer: true,
