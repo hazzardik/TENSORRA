@@ -27,7 +27,7 @@ jobs:
 
       - name: Core router and safety regression
         run: |
-          npx tsc --target ES2022 --module commonjs --moduleResolution node --skipLibCheck --esModuleInterop --rootDir src/lib/tensorra --outDir /tmp/tensorra-core-eval src/lib/tensorra/request-router.ts src/lib/tensorra/safety-gate.ts
+          npx tsc --ignoreConfig --target ES2022 --module commonjs --moduleResolution node --skipLibCheck --esModuleInterop --rootDir src/lib/tensorra --outDir /tmp/tensorra-core-eval src/lib/tensorra/request-router.ts src/lib/tensorra/safety-gate.ts
           node model-lab/run_core_eval.cjs /tmp/tensorra-core-eval
 
       - name: Typecheck
