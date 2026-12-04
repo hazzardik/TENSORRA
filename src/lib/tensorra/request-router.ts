@@ -53,6 +53,14 @@ export function planRequest(args: {
     "latest", "today", "current", "news", "search the web", "look up",
   ]);
 
+  const researchIntent = includesAny(routedText, [
+    "проведи исследование", "глубокое исследование", "исследуй", "ресерч",
+    "конкурент", "анализ рынка", "обзор рынка", "рыночный анализ",
+    "размер рынка", "рыночная доля", "сравни цены", "источники и ссылки",
+    "проверь источники", "market research", "market analysis", "market size",
+    "competitor analysis", "competitors", "deep research",
+  ]);
+
   const currentness = includesAny(routedText, [
     "сегодня", "сейчас", "на данный момент", "последн", "актуальн", "нынешн",
     "текущ", "новост", "кто сейчас", "какой сейчас", "сколько сейчас",
@@ -60,9 +68,13 @@ export function planRequest(args: {
   ]);
 
   const codeSignals = includesAny(routedText, [
-    "посчитай", "вычисли", "рассчитай", "процент", "статистик", "таблиц",
-    "python", "код", "алгоритм", "csv", "данные", "график", "формула",
-    "calculate", "compute", "python", "code", "dataset", "csv",
+    "посчитай", "вычисли", "рассчитай", "подсчитай", "вычисление",
+    "юнит-экономик", "cac", "ltv", "churn", "маржа", "процент",
+    "статистик", "csv", "датасет", "набор данных", "график",
+    "формула", "среднее значение", "медиан", "корреляц", "регресси",
+    "обработай данные", "проанализируй данные", "calculate", "compute",
+    "dataset", "spreadsheet", "average", "median", "correlation", "regression",
+    "plot data", "analyze this data",
   ]);
 
   const memorySignals = includesAny(routedText, [
@@ -144,6 +156,7 @@ export function planRequest(args: {
   const yearReference = /\b20(?:2\d|3\d)\b/.test(text);
   const useWeb =
     explicitWeb ||
+    researchIntent ||
     currentness ||
     (studyGeneration && routedText.includes("фипи")) ||
     (studyGeneration && yearReference);
