@@ -3,6 +3,11 @@ import { buildRevisionPrompt } from "./prompt";
 
 export type ChatMessage = { role: "system" | "user" | "assistant"; content: string };
 
+function withProviderTimeout(signal: AbortSignal | undefined, timeoutMs: number) {
+  const timeout = AbortSignal.timeout(timeoutMs);
+  return signal ? AbortSignal.any([signal, timeout]) : timeout;
+}
+
 export function providerConfig() {
   const dedicatedBase = process.env.TENSORRA_MODEL_BASE_URL?.trim();
   const baseUrl = (
@@ -50,7 +55,7 @@ export async function createVerificationBrief(
       messages,
     }),
     cache: "no-store",
-    signal,
+    signal: withProviderTimeout(signal, 15_000),
   });
 
   if (!response.ok) return "";
@@ -81,7 +86,7 @@ export async function extractMemoriesWithModel(prompt: string, signal?: AbortSig
       messages: [{ role: "user", content: prompt }],
     }),
     cache: "no-store",
-    signal,
+    signal: withProviderTimeout(signal, 8_000),
   });
 
   if (!response.ok) return [];
@@ -141,7 +146,7 @@ async function runStructuredHelper(args: {
       messages: [{ role: "user", content: args.prompt }],
     }),
     cache: "no-store",
-    signal: args.signal,
+    signal: withProviderTimeout(args.signal, 12_000),
   });
 
   if (!response.ok) return "";
@@ -190,7 +195,7 @@ export async function verifyAndReviseAnswer(args: {
     model: args.config.model,
     reasoningEffort: "high",
     maxCompletionTokens: 1400,
-    signal: args.signal,
+    signal: withProviderTimeout(args.signal, 20_000),
   });
 
   if (!verification) {
