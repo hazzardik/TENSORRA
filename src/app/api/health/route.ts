@@ -19,7 +19,7 @@ export async function GET() {
   if (supabaseUrl && supabaseKey) {
     try {
       const authHealth = await fetch(
-        `${supabaseUrl.replace(/\\/$/, "")}/auth/v1/health`,
+        `${supabaseUrl.replace(/\/$/, "")}/auth/v1/health`,
         {
           headers: { apikey: supabaseKey },
           cache: "no-store",
