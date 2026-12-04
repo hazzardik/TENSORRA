@@ -31,3 +31,15 @@ Safety Eval и Core Eval должны проходить раздельно: у�
 регрессий на коротких продолжениях вроде «а 2025 года» или «да, продолжай», где
 Router и Safety Gate обязаны наследовать смысл предыдущего пользовательского
 хода, а не классифицировать короткую фразу изолированно.
+
+
+## Automated product-core regression
+
+The GitHub CI workflow compiles the real TypeScript router and safety gate, then runs:
+
+```bash
+npx tsc --target ES2022 --module commonjs --moduleResolution node --skipLibCheck --esModuleInterop --rootDir src/lib/tensorra --outDir /tmp/tensorra-core-eval src/lib/tensorra/request-router.ts src/lib/tensorra/safety-gate.ts
+node model-lab/run_core_eval.cjs /tmp/tensorra-core-eval
+```
+
+This checks Auto-mode selection, browser/code/memory/knowledge routing, attachment context, and safety decisions against the held-out Core cases. It is separate from raw-checkpoint comparison: it does not pretend to judge the natural-language quality of an answer or fine-tune model weights.
