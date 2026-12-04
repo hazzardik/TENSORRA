@@ -155,6 +155,9 @@ export default function ChatApp() {
   const speechRecognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const thinkingModeRef = useRef<ThinkingMode>("auto");
   const activeRequestRef = useRef<AbortController | null>(null);
+  const activeChatIdRef = useRef<string | null>(null);
+  const messagesLoadSequenceRef = useRef(0);
+  const skipNextMessagesLoadRef = useRef<string | null>(null);
 
   const loadChats = useCallback(async () => {
     const { data, error } = await supabase
@@ -168,6 +171,7 @@ export default function ChatApp() {
   }, [supabase]);
 
   const loadMessages = useCallback(async (chatId: string) => {
+    const requestId = ++messagesLoadSequenceRef.current;
     const { data, error } = await supabase
       .from("messages")
       .select("id,role,content,model_name,created_at,metadata")
@@ -175,7 +179,17 @@ export default function ChatApp() {
       .in("role", ["user", "assistant"])
       .order("created_at", { ascending: true });
 
-    if (!error) setMessages((data ?? []) as Message[]);
+    if (
+      activeChatIdRef.current !== chatId ||
+      requestId !== messagesLoadSequenceRef.current
+    ) return;
+
+    if (error) {
+      setNotice("Не удалось загрузить историю этого чата. Попробуй обновить страницу.");
+      return;
+    }
+
+    setMessages((data ?? []) as Message[]);
   }, [supabase]);
 
   const loadMemories = useCallback(async () => {
@@ -219,24 +233,29 @@ export default function ChatApp() {
   }, [loadChats, supabase]);
 
   useEffect(() => {
-    if (activeChatId) {
-      const chat = chats.find((item) => item.id === activeChatId);
-      if (chat?.mode) {
-        thinkingModeRef.current = chat.mode;
-        setThinkingMode(chat.mode);
-      }
-      if (!loading) void loadMessages(activeChatId);
-    } else if (!loading) {
+    activeChatIdRef.current = activeChatId;
+
+    if (!activeChatId) {
+      messagesLoadSequenceRef.current += 1;
       setMessages([]);
+      return;
     }
-  }, [activeChatId, chats, loadMessages, loading]);
+
+    if (skipNextMessagesLoadRef.current === activeChatId) {
+      skipNextMessagesLoadRef.current = null;
+      return;
+    }
+
+    void loadMessages(activeChatId);
+  }, [activeChatId, loadMessages]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, loading]);
 
   async function ensureChat(mode: ThinkingMode) {
-    if (activeChatId) return activeChatId;
+    const currentChatId = activeChatIdRef.current;
+    if (currentChatId) return currentChatId;
 
     const { data: userData, error: userError } = await supabase.auth.getUser();
     if (userError || !userData.user) throw new Error("Сессия истекла. Войди в аккаунт снова.");
@@ -253,6 +272,11 @@ export default function ChatApp() {
 
     if (error) throw error;
 
+    skipNextMessagesLoadRef.current = data.id;
+    activeChatIdRef.current = data.id;
+    messagesLoadSequenceRef.current += 1;
+    thinkingModeRef.current = mode;
+    setThinkingMode(mode);
     setActiveChatId(data.id);
     await loadChats();
     return data.id as string;
@@ -343,7 +367,9 @@ export default function ChatApp() {
 
     setChats((current) => current.filter((item) => item.id !== chat.id));
 
-    if (activeChatId === chat.id) {
+    if (activeChatIdRef.current === chat.id) {
+      activeChatIdRef.current = null;
+      messagesLoadSequenceRef.current += 1;
       setActiveChatId(null);
       setMessages([]);
       setPendingAttachment(null);
@@ -444,16 +470,20 @@ export default function ChatApp() {
     setLoading(true);
     setNotice("");
 
+    const optimisticUserId = `local-user-${crypto.randomUUID()}`;
+    const optimisticAssistantId = `local-assistant-${crypto.randomUUID()}`;
+
     setMessages((current) => [
       ...current,
       {
+        id: optimisticUserId,
         role: "user",
         content: prompt,
         metadata: optimisticAttachment
           ? { attachments: [optimisticAttachment] }
           : null,
       },
-      { role: "assistant", content: "" },
+      { id: optimisticAssistantId, role: "assistant", content: "" },
     ]);
 
     try {
@@ -543,13 +573,13 @@ export default function ChatApp() {
 
       setMessages((current) => {
         const copy = [...current];
-        const last = copy[copy.length - 1];
-        if (last?.role === "assistant") {
-          copy[copy.length - 1] = {
-            ...last,
+        const index = copy.findIndex((item) => item.id === optimisticAssistantId);
+        if (index >= 0) {
+          copy[index] = {
+            ...copy[index],
             model_name: responseModel,
             metadata: {
-              ...(last.metadata ?? {}),
+              ...(copy[index].metadata ?? {}),
               requested_mode: requestedMode,
               effective_mode: effectiveMode ?? requestedMode,
               fallback: fellBack,
@@ -580,12 +610,12 @@ export default function ChatApp() {
 
         setMessages((current) => {
           const copy = [...current];
-          const last = copy[copy.length - 1];
+          const index = copy.findIndex((item) => item.id === optimisticAssistantId);
 
-          if (last?.role === "assistant") {
-            copy[copy.length - 1] = {
-              ...last,
-              content: last.content + chunk,
+          if (index >= 0) {
+            copy[index] = {
+              ...copy[index],
+              content: copy[index].content + chunk,
             };
           }
 
@@ -593,7 +623,9 @@ export default function ChatApp() {
         });
       }
 
-      setPendingAttachment(null);
+      if (activeChatIdRef.current === chatId) {
+        setPendingAttachment(null);
+      }
       await loadChats();
       await loadMessages(chatId);
     } catch (error) {
@@ -602,14 +634,15 @@ export default function ChatApp() {
 
       setMessages((current) => {
         const copy = [...current];
-        const last = copy[copy.length - 1];
+        const index = copy.findIndex((item) => item.id === optimisticAssistantId);
 
-        if (last?.role === "assistant") {
+        if (index >= 0) {
+          const currentMessage = copy[index];
           if (aborted) {
-            copy[copy.length - 1] = {
-              ...last,
-              content: last.content
-                ? `${last.content}\n\n⏹ Генерация остановлена.`
+            copy[index] = {
+              ...currentMessage,
+              content: currentMessage.content
+                ? `${currentMessage.content}\n\n⏹ Генерация остановлена.`
                 : "⏹ Генерация остановлена.",
             };
           } else {
@@ -617,10 +650,10 @@ export default function ChatApp() {
               ? error.message
               : "Произошла неизвестная ошибка.";
 
-            copy[copy.length - 1] = {
-              ...last,
-              content: last.content
-                ? `${last.content}\n\n⚠️ Ответ прервался: ${textError}`
+            copy[index] = {
+              ...currentMessage,
+              content: currentMessage.content
+                ? `${currentMessage.content}\n\n⚠️ Ответ прервался: ${textError}`
                 : `⚠️ ${textError}`,
             };
           }
@@ -867,6 +900,8 @@ export default function ChatApp() {
         <button
           className="newChatButton"
           onClick={() => {
+            activeChatIdRef.current = null;
+            messagesLoadSequenceRef.current += 1;
             setActiveChatId(null);
             setMessages([]);
             setPendingAttachment(null);
@@ -897,7 +932,12 @@ export default function ChatApp() {
               <button
                 className={`chatItem ${activeChatId === chat.id ? "active" : ""}`}
                 onClick={() => {
+                  activeChatIdRef.current = chat.id;
+                  messagesLoadSequenceRef.current += 1;
                   setActiveChatId(chat.id);
+                  setMessages([]);
+                  thinkingModeRef.current = chat.mode;
+                  setThinkingMode(chat.mode);
                   setPendingAttachment(null);
                   setSidebarOpen(false);
                 }}
