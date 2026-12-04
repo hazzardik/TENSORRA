@@ -33,6 +33,7 @@ import { evaluateSafetyRequest } from "@/lib/tensorra/safety-gate";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 type StoredMessage = { role: "user" | "assistant"; content: string };
 type ProviderChunk = { choices?: Array<{ delta?: { content?: string | null } }> };
@@ -438,6 +439,16 @@ async function providerFetch(args: {
   signal: AbortSignal;
 }) {
   const retryableStatuses = new Set([408, 425, 429, 500, 502, 503, 504]);
+  const providerTimeout = AbortSignal.timeout(45_000);
+  const providerSignal = AbortSignal.any([args.signal, providerTimeout]);
+  const timeoutResponse = () => new Response(
+    "Модель не ответила за 45 секунд. Попробуй режим «Быстро» или повтори запрос позже.",
+    { status: 504 },
+  );
+  const connectionResponse = () => new Response(
+    "Не удалось установить соединение с AI-провайдером. Попробуй ещё раз.",
+    { status: 502 },
+  );
 
   const run = (payload: Record<string, unknown>) =>
     fetch(`${args.baseUrl}/chat/completions`, {
@@ -448,7 +459,7 @@ async function providerFetch(args: {
       },
       body: JSON.stringify(payload),
       cache: "no-store",
-      signal: args.signal,
+      signal: providerSignal,
     });
 
   const pauseForRetry = async (response?: Response) => {
@@ -472,6 +483,15 @@ async function providerFetch(args: {
     ),
   };
 
+  const runFallback = async () => {
+    try {
+      return await run(fallbackPayload);
+    } catch (error) {
+      if (args.signal.aborted) throw error;
+      return providerTimeout.aborted ? timeoutResponse() : connectionResponse();
+    }
+  };
+
   let modelUsed = String(args.payload.model ?? "");
   let retried = false;
 
@@ -480,29 +500,32 @@ async function providerFetch(args: {
     response = await run(args.payload);
   } catch (error) {
     if (args.signal.aborted) throw error;
-
-    const fallback = await run(fallbackPayload);
+    const fallback = providerTimeout.aborted
+      ? timeoutResponse()
+      : await runFallback();
     return {
       response: fallback,
       modelUsed: fallbackModel,
       fellBack: true,
       retried: false,
+      signal: providerSignal,
     };
   }
 
   if (response.status === 413) {
     await response.text().catch(() => "");
-    const fallback = await run(fallbackPayload);
+    const fallback = await runFallback();
     return {
       response: fallback,
       modelUsed: fallbackModel,
       fellBack: true,
       retried: false,
+      signal: providerSignal,
     };
   }
 
   if (response.ok || !retryableStatuses.has(response.status)) {
-    return { response, modelUsed, fellBack: false, retried };
+    return { response, modelUsed, fellBack: false, retried, signal: providerSignal };
   }
 
   await response.text().catch(() => "");
@@ -513,23 +536,26 @@ async function providerFetch(args: {
     response = await run(args.payload);
   } catch (error) {
     if (args.signal.aborted) throw error;
-    const fallback = await run(fallbackPayload);
+    const fallback = providerTimeout.aborted
+      ? timeoutResponse()
+      : await runFallback();
     return {
       response: fallback,
       modelUsed: fallbackModel,
       fellBack: true,
       retried,
+      signal: providerSignal,
     };
   }
 
   if (response.ok || !retryableStatuses.has(response.status)) {
-    return { response, modelUsed, fellBack: false, retried };
+    return { response, modelUsed, fellBack: false, retried, signal: providerSignal };
   }
 
   await response.text().catch(() => "");
   await pauseForRetry(response);
 
-  response = await run(fallbackPayload);
+  response = await runFallback();
   modelUsed = fallbackModel;
 
   return {
@@ -537,6 +563,7 @@ async function providerFetch(args: {
     modelUsed,
     fellBack: true,
     retried,
+    signal: providerSignal,
   };
 }
 
@@ -809,6 +836,22 @@ async function recoverEmptyProviderAnswer(args: {
 }
 
 async function providerError(response: Response) {
+  if (response.status === 504) {
+    return new Response(
+      "Модель не ответила за 45 секунд. Запрос остановлен, чтобы интерфейс не зависал бесконечно. Попробуй режим «Быстро» или повтори позже.",
+      { status: 504 },
+    );
+  }
+
+  if (response.status === 502) {
+    const detail = await response.text().catch(() => "");
+    console.warn("TENSORRA provider connection error", detail.slice(0, 500));
+    return new Response(
+      "Не удалось подключиться к AI-провайдеру. Проверь доступность модели и попробуй ещё раз.",
+      { status: 502 },
+    );
+  }
+
   if (response.status === 429) {
     return new Response(
       "Сейчас достигнут лимит запросов к модели. TENSORRA уже попробовала резервный режим. Подожди 20–60 секунд и отправь запрос ещё раз.",
@@ -1751,7 +1794,13 @@ export async function POST(request: Request) {
     });
   }
 
-  const { response: upstream, modelUsed, fellBack, retried } = await providerFetch({
+  const {
+    response: upstream,
+    modelUsed,
+    fellBack,
+    retried,
+    signal: providerSignal,
+  } = await providerFetch({
     baseUrl: provider.baseUrl,
     apiKey: provider.apiKey,
     payload: { ...basePayload, stream: true },
@@ -1859,13 +1908,13 @@ export async function POST(request: Request) {
         controller.close();
       } catch (error) {
         let recovered = "";
-        if (!request.signal.aborted) {
+        if (!providerSignal.aborted && !request.signal.aborted) {
           recovered = await continueInterruptedAnswer({
             baseUrl: provider.baseUrl,
             apiKey: provider.apiKey!,
             basePayload,
             partial: complete,
-            signal: request.signal,
+            signal: providerSignal,
           }).catch(() => "");
         }
 
