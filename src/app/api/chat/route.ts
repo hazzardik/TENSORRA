@@ -381,6 +381,10 @@ async function saveAssistantMessage(args: {
   routerReason: string[];
   fellBack?: boolean;
   retried?: boolean;
+  fallbackReason?: string | null;
+  primaryStatus?: number | null;
+  retryStatus?: number | null;
+  fallbackStatus?: number | null;
   complexityScore?: number;
   plannerUsed?: boolean;
   contextSummaryUsed?: boolean;
@@ -404,6 +408,10 @@ async function saveAssistantMessage(args: {
       router_reason: args.routerReason,
       fallback: Boolean(args.fellBack),
       retried: Boolean(args.retried),
+      fallback_reason: args.fallbackReason ?? null,
+      primary_status: args.primaryStatus ?? null,
+      retry_status: args.retryStatus ?? null,
+      fallback_status: args.fallbackStatus ?? null,
       complexity_score: args.complexityScore ?? null,
       planner_used: Boolean(args.plannerUsed),
       context_summary_used: Boolean(args.contextSummaryUsed),
@@ -1289,7 +1297,10 @@ export async function POST(request: Request) {
   };
 
   if (tools.length) {
-    const { response: upstream, modelUsed, fellBack, retried } = await providerFetch({
+    const {
+      response: upstream, modelUsed, fellBack, retried,
+      fallbackReason, primaryStatus, retryStatus, fallbackStatus,
+    } = await providerFetch({
       baseUrl: provider.baseUrl,
       apiKey: provider.apiKey,
       payload: { ...basePayload, stream: false, tools },
@@ -1523,6 +1534,10 @@ export async function POST(request: Request) {
       modelUsed,
       fellBack,
       retried,
+      fallbackReason,
+      primaryStatus,
+      retryStatus,
+      fallbackStatus,
     } = await providerFetch({
       baseUrl: provider.baseUrl,
       apiKey: provider.apiKey,
@@ -1679,6 +1694,10 @@ export async function POST(request: Request) {
       modelUsed,
       fellBack,
       retried,
+      fallbackReason,
+      primaryStatus,
+      retryStatus,
+      fallbackStatus,
     } = await providerFetch({
       baseUrl: provider.baseUrl,
       apiKey: provider.apiKey,
@@ -1834,6 +1853,10 @@ export async function POST(request: Request) {
     fellBack,
     retried,
     signal: providerSignal,
+    fallbackReason,
+    primaryStatus,
+    retryStatus,
+    fallbackStatus,
   } = await providerFetch({
     baseUrl: provider.baseUrl,
     apiKey: provider.apiKey,
