@@ -1408,7 +1408,7 @@ export async function POST(request: Request) {
         verificationPrompt,
         userMessage: message,
         systemPrompt,
-        config: modelConfig,
+        config: { ...modelConfig, model: modelUsed },
         draft: answer,
         signal: request.signal,
       }).catch(() => ({
@@ -1600,7 +1600,7 @@ export async function POST(request: Request) {
         }),
         userMessage: message,
         systemPrompt,
-        config: modelConfig,
+        config: { ...modelConfig, model: modelUsed },
         draft: answer,
         signal: request.signal,
       }).catch(() => ({
@@ -1776,7 +1776,7 @@ export async function POST(request: Request) {
       verificationPrompt,
       userMessage: message,
       systemPrompt,
-      config: modelConfig,
+      config: { ...modelConfig, model: modelUsed },
       draft,
       signal: request.signal,
     }).catch(() => ({
