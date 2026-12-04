@@ -523,12 +523,8 @@ async function providerFetch(args: {
     fallbackStatus,
   });
 
-  const runFallback = async (reason: string, failedStatus: number | null) => {
+  const runFallback = async (reason: string) => {
     fallbackReason = reason;
-    if (failedStatus !== null) {
-      if (primaryStatus === null) primaryStatus = failedStatus;
-      else retryStatus = failedStatus;
-    }
 
     let fallback: Response;
     try {
@@ -562,7 +558,6 @@ async function providerFetch(args: {
     if (args.signal.aborted) throw error;
     const fallback = await runFallback(
       providerTimeout.aborted ? "timeout" : "network_error",
-      null,
     );
     return result(fallback, fallbackModel, true, false);
   }
@@ -571,7 +566,7 @@ async function providerFetch(args: {
 
   if (response.status === 413) {
     await response.text().catch(() => "");
-    const fallback = await runFallback("request_too_large", 413);
+    const fallback = await runFallback("request_too_large");
     return result(fallback, fallbackModel, true, false);
   }
 
@@ -590,7 +585,6 @@ async function providerFetch(args: {
     if (args.signal.aborted) throw error;
     const fallback = await runFallback(
       providerTimeout.aborted ? "timeout_after_retry" : "network_error_after_retry",
-      firstStatus,
     );
     return result(fallback, fallbackModel, true, retried);
   }
@@ -605,7 +599,7 @@ async function providerFetch(args: {
   await response.text().catch(() => "");
   await pauseForRetry(response);
 
-  const fallback = await runFallback(reason, response.status);
+  const fallback = await runFallback(reason);
   return result(fallback, fallbackModel, true, retried);
 }
 
