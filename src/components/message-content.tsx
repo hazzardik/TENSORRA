@@ -72,9 +72,9 @@ function StructuredValue({ value }: { value: unknown }) {
       <ul className="structuredList">
         {value.map((item, index) => (
           <li key={index}>
-            {typeof item === "object" && item !== null
-              ? JSON.stringify(item)
-              : String(item)}
+            {item && typeof item === "object"
+              ? <StructuredValue value={item} />
+              : String(item ?? "")}
           </li>
         ))}
       </ul>
@@ -87,10 +87,10 @@ function StructuredValue({ value }: { value: unknown }) {
         {Object.entries(value as StructuredRecord).map(([key, nested]) => (
           <div key={key}>
             <strong>{humanizeStructuredKey(key)}:</strong>{" "}
-            {Array.isArray(nested) ? (
+            {nested && typeof nested === "object" ? (
               <StructuredValue value={nested} />
             ) : (
-              String(nested)
+              String(nested ?? "")
             )}
           </div>
         ))}
